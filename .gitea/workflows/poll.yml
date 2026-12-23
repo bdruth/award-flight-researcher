@@ -59,7 +59,8 @@ jobs:
       - name: Poll all regions
         run: |
           fail=0
-          s3cp() { ~/.local/bin/uvx --from awscli aws --endpoint-url "$S3_ENDPOINT" s3 cp --only-show-errors "$@"; }
+          source .gitea/scripts/restore-s3-object.sh || exit 1
+          s3cp() { aws_s3 s3 cp --only-show-errors "$@"; }
           remote="s3://$S3_BUCKET/$S3_PREFIX"
           # Process substitution (not a pipe) so `fail` survives the loop body.
           while read -r region; do
@@ -68,15 +69,19 @@ jobs:
             db=$(jq -r '.db'       <<<"$region")
             echo "::group::region=$name search=${search:-search.yaml} db=$db"
             db_path="data/$db"
-            mkdir -p "$(dirname "$db_path")"
             if (
-              set -e
-              s3cp "$remote/${search:-search.yaml}" config/search.yaml
-              s3cp "$remote/balances.yaml"          config/balances.yaml
-              s3cp "$remote/$db" "$db_path" \
-                || echo "no existing DB in MinIO — starting fresh"
-              RESEARCHER_DB_PATH="$db_path" ~/.local/bin/uv run researcher init-db
-              RESEARCHER_DB_PATH="$db_path" ~/.local/bin/uv run researcher run-once
+              mkdir -p "$(dirname "$db_path")" || exit 1
+              s3cp "$remote/${search:-search.yaml}" config/search.yaml || exit 1
+              s3cp "$remote/balances.yaml" config/balances.yaml || exit 1
+              restore_status=0
+              restore_s3_object "$db" "$db_path" || restore_status=$?
+              case "$restore_status" in
+                0) ;;
+                2) echo "No existing database in S3; starting fresh" ;;
+                *) echo "Could not restore existing database safely" >&2; exit 1 ;;
+              esac
+              RESEARCHER_DB_PATH="$db_path" ~/.local/bin/uv run researcher init-db || exit 1
+              RESEARCHER_DB_PATH="$db_path" ~/.local/bin/uv run researcher run-once || exit 1
               s3cp "$db_path" "$remote/$db"
             ); then
               echo "region=$name OK"
