@@ -39,15 +39,24 @@ jobs:
       - name: Check watched flights
         run: |
           set -e
-          s3() { ~/.local/bin/uvx --from awscli aws --endpoint-url "$S3_ENDPOINT" s3 "$@"; }
+          source .gitea/scripts/restore-s3-object.sh
+          s3() { aws_s3 s3 "$@"; }
           remote="s3://$S3_BUCKET/$S3_PREFIX"
           mkdir -p config data
-          if ! s3 cp --only-show-errors "$remote/watch.yaml" config/watch.yaml; then
-            echo "no watch.yaml in MinIO — nothing to watch"
-            exit 0
-          fi
-          s3 cp --only-show-errors "$remote/watch.db" data/watch.db \
-            || echo "no existing watch.db in MinIO — starting fresh"
+          restore_status=0
+          restore_s3_object watch.yaml config/watch.yaml || restore_status=$?
+          case "$restore_status" in
+            0) ;;
+            2) echo "No watch.yaml in S3; nothing to watch"; exit 0 ;;
+            *) echo "Could not restore watch configuration safely" >&2; exit 1 ;;
+          esac
+          restore_status=0
+          restore_s3_object watch.db data/watch.db || restore_status=$?
+          case "$restore_status" in
+            0) ;;
+            2) echo "No existing watch database in S3; starting fresh" ;;
+            *) echo "Could not restore existing watch database safely" >&2; exit 1 ;;
+          esac
           RESEARCHER_DB_PATH=data/watch.db ~/.local/bin/uv run researcher watch-flights --watch config/watch.yaml
           # Checkpoint the WAL into the main file so the single uploaded file is complete.
           ~/.local/bin/uv run python -c "import sqlite3; sqlite3.connect('data/watch.db').execute('PRAGMA wal_checkpoint(TRUNCATE)')"
