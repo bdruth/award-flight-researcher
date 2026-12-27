@@ -12,7 +12,7 @@ restore_s3_object() {
     # A GET error alone cannot distinguish a missing key from an unreadable one.
     listing=$(aws_s3 s3api list-objects-v2 --bucket "$S3_BUCKET" --prefix "$object" \
         --no-paginate --output json) || return 1
-    status=$("$HOME/.local/bin/uv" run python -c '
+    status=$("$HOME/.local/bin/uv" run --locked python -c '
 import json
 import sys
 
