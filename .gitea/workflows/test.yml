@@ -18,5 +18,10 @@ jobs:
         shell: bash
         run: bash .gitea/scripts/install-uv.sh
 
+      - name: Install locked dependencies
+        run: ~/.local/bin/uv sync --locked --group storage
+
       - name: Test locked dependencies
-        run: ~/.local/bin/uv run --locked pytest -q
+        run: |
+          .venv/bin/aws --version
+          .venv/bin/pytest -q
