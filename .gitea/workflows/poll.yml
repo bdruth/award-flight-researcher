@@ -42,19 +42,18 @@ jobs:
       - name: Install uv
         run: bash .gitea/scripts/install-uv.sh
 
-      # MinIO stopped publishing mc binaries (dl.min.io returns 410 Gone), so
-      # S3 access goes through the AWS CLI via uvx instead.
+      - name: Install locked dependencies
+        run: ~/.local/bin/uv sync --locked --group storage
+
       - name: Install jq + check S3 access
         run: |
           set -e
           command -v jq >/dev/null || { apt-get update -qq && apt-get install -y -qq jq; }
-          ~/.local/bin/uvx --from awscli aws --endpoint-url "$S3_ENDPOINT" s3 ls "s3://$S3_BUCKET/$S3_PREFIX/"
+          source .gitea/scripts/restore-s3-object.sh
+          aws_s3 s3 ls "s3://$S3_BUCKET/$S3_PREFIX/"
         env:
           AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-
-      - name: uv sync
-        run: ~/.local/bin/uv sync --locked
 
       - name: Poll all regions
         run: |
@@ -80,8 +79,8 @@ jobs:
                 2) echo "No existing database in S3; starting fresh" ;;
                 *) echo "Could not restore existing database safely" >&2; exit 1 ;;
               esac
-              RESEARCHER_DB_PATH="$db_path" ~/.local/bin/uv run --locked researcher init-db || exit 1
-              RESEARCHER_DB_PATH="$db_path" ~/.local/bin/uv run --locked researcher run-once || exit 1
+              RESEARCHER_DB_PATH="$db_path" .venv/bin/researcher init-db || exit 1
+              RESEARCHER_DB_PATH="$db_path" .venv/bin/researcher run-once || exit 1
               s3cp "$db_path" "$remote/$db"
             ); then
               echo "region=$name OK"

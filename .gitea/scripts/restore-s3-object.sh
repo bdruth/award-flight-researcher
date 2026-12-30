@@ -1,6 +1,6 @@
 # Return 0 for a complete download, 2 for confirmed absence, and 1 for failure.
 aws_s3() {
-    "$HOME/.local/bin/uvx" --from awscli aws --endpoint-url "$S3_ENDPOINT" "$@"
+    ".venv/bin/aws" --endpoint-url "$S3_ENDPOINT" "$@"
 }
 
 restore_s3_object() {
@@ -12,7 +12,7 @@ restore_s3_object() {
     # A GET error alone cannot distinguish a missing key from an unreadable one.
     listing=$(aws_s3 s3api list-objects-v2 --bucket "$S3_BUCKET" --prefix "$object" \
         --no-paginate --output json) || return 1
-    status=$("$HOME/.local/bin/uv" run --locked python -c '
+    status=$(".venv/bin/python" -c '
 import json
 import sys
 

@@ -24,3 +24,6 @@ where = ["src"]
 dev = [
     "pytest>=9.0.3",
 ]
+storage = [
+    "awscli==1.46.3",
+]
